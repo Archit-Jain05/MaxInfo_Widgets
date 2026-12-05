@@ -7,3 +7,5 @@ RMSKIN.ini text -working-tree-encoding
 *.jpg binary
 # ToDo.lua is UTF-16 so Rainmeter hands Lua UTF-8 (emoji, any script)
 Skins/Pulse/@Resources/ToDo.lua text working-tree-encoding=UTF-16LE-BOM eol=crlf
+# Media.lua is UTF-16 for the same reason (titles in any script)
+Skins/Pulse/@Resources/Media.lua text working-tree-encoding=UTF-16LE-BOM eol=crlf
