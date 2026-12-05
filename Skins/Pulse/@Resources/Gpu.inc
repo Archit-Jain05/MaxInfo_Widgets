@@ -256,6 +256,10 @@ Match=#Match#
 MinValue=0
 MaxValue=100
 UpdateDivider=#Tick#
+; glide only when the shown number would change (half a percent), not on every tiny wobble
+IfCondition=Abs(Pct - Shown) >= 0.5
+IfTrueAction=[!CommandMeasure Ease "Stop 1"][!CommandMeasure Ease "Execute 1"]
+IfConditionMode=1
 
 [DetailText]
 Measure=String

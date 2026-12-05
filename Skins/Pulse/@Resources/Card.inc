@@ -1,13 +1,14 @@
 ; Shared square card for every Pulse widget.
 ; Each skin defines #Label# and three measures: [Pct] (0-100), [DetailText] and [TopText] (strings).
-; Data measures run every #Tick# frames (once a second); ring and number ease toward them every frame.
+; The card updates once a second (data and the history graph). When the reading changes, [Ease] redraws
+; just the ring, number and graph dot at ~30 fps for ~0.4 s while they glide to it, then stops: a
+; settled card costs nothing between updates (it used to redraw at 30 fps all the time: ~12% of a core each).
 
 [Rainmeter]
-; 33 ms = 30 fps
-Update=33
+Update=1000
 AccurateText=1
-MouseOverAction=[!SetVariable Edge "#EdgeHover#"][!HideMeter Detail][!ShowMeter Top][!UpdateMeter *][!Redraw]
-MouseLeaveAction=[!SetVariable Edge "#EdgeIdle#"][!ShowMeter Detail][!HideMeter Top][!UpdateMeter *][!Redraw]
+MouseOverAction=[!SetVariable Edge "#EdgeHover#"][!SetVariable EdgeW "#EdgeWHover#"][!HideMeter Detail][!ShowMeter Top][!UpdateMeter *][!Redraw]
+MouseLeaveAction=[!SetVariable Edge "#EdgeIdle#"][!SetVariable EdgeW "#EdgeWIdle#"][!ShowMeter Detail][!HideMeter Top][!UpdateMeter *][!Redraw]
 LeftMouseDoubleClickAction=["taskmgr.exe"]
 ContextTitle=Open Task Manager
 ContextAction=["taskmgr.exe"]
@@ -15,40 +16,57 @@ OnRefreshAction=[!SetTransparency #Opacity#]
 
 [Variables]
 @Include=#@#Theme.inc
+; data every update (Theme.inc's Tick=30 is frames per sample at 30 fps)
+Tick=1
 
-; Eased value: closes 18% of the gap each frame, settles in ~0.2 s at 30 fps.
+; Eased value: closes 27% of the gap each [Ease] frame (12 frames leave ~2%).
 [Shown]
 Measure=Calc
-Formula=Shown + (Pct - Shown) * 0.18
+Group=Ease
+Formula=Shown + (Pct - Shown) * 0.27
 MinValue=0
 MaxValue=100
 
 ; Ring sweep in radians, kept off 0/100 so the arc never collapses to a point.
 [Sweep]
 Measure=Calc
+Group=Ease
 Formula=Clamp(Shown, 0.5, 99.9) * PI / 50
 
 ; Usage colour: blue 10,132,255 below 60%, yellow 255,204,0 from 60%, yellow -> red 255,69,58 over 85-100%.
 ; (A blue -> yellow blend passes through a washed-out beige, so that step is a hard switch.)
 [Warm]
 Measure=Calc
+Group=Ease
 Formula=(Shown >= 60) ? 1 : 0
 
 [Hot]
 Measure=Calc
+Group=Ease
 Formula=Clamp((Shown - 85) / 15, 0, 1)
 
 [ToneR]
 Measure=Calc
+Group=Ease
 Formula=Round(10 + 245 * Warm)
 
 [ToneG]
 Measure=Calc
+Group=Ease
 Formula=Round(132 + 72 * Warm - 135 * Hot)
 
 [ToneB]
 Measure=Calc
+Group=Ease
 Formula=Round(255 - 255 * Warm + 58 * Hot)
+
+; The glide after a visible change (started by [Pct]'s IfCondition): 12 frames, 20 ms waits = one 31 ms
+; timer tick each (~32 fps), so ~0.4 s.
+[Ease]
+Measure=Plugin
+Plugin=ActionTimer
+ActionList1=Repeat Step,20,12
+Step=[!UpdateMeasureGroup Ease][!UpdateMeter Ring][!UpdateMeter Num][!UpdateMeter Head][!Redraw]
 
 ; Apple-style corner outline for the card background (sets #CardPath# once).
 [Squircle]
@@ -60,7 +78,7 @@ UpdateDivider=-1
 
 [Bg]
 Meter=Shape
-Shape=Path CardShape | Fill Color #Ground# | StrokeWidth 1 | Stroke Color #Edge#
+Shape=Path CardShape | Fill Color #Ground# | StrokeWidth #EdgeW# | Stroke Color #Edge#
 CardShape=#CardPath#
 DynamicVariables=1
 
