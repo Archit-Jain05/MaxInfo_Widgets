@@ -3,8 +3,10 @@
 -- cells with no tile show just an outline ring. With more than 4 tiles a second row exists below
 -- the first; scrolling over the card slides between rows (dots on the right show which).
 -- Devices come from PulseTemps (HKCU\Software\Pulse\Devices = "name|level|kind|charging;...").
--- Data is read once a second; every frame eases tiles in/out and between cells, rings and the
--- charging gap. Variables are only re-sent when they change, so a settled card costs ~nothing.
+-- Data is read once a second (the skin's update). Easing tiles in/out and between cells, rings and the
+-- charging gap runs on the Anim timer's list 2 (~32 fps) only while something is moving, and stops once
+-- everything has settled, so a settled card costs nothing between updates (it used to redraw at 30 fps all
+-- the time).
 
 local CELLS, COLS, ROW = 8, 4, 120   -- must match Battery.ini; ROW = card height (logical px)
 local page, pos = 0, 0               -- row being shown, and the eased scroll position (in rows)
@@ -14,7 +16,8 @@ local OUTLINE = 26   -- ring outline alpha, same as an empty track
 local BUDS_W, BUDS_H = 22, 12.6   -- Icons\buds.png display size (logical px), as in Battery.ini
 
 local slots, sent, cells, cellA, order = {}, {}, {}, {}, {}
-local frame, S, R = 0, nil, nil
+local S, R = nil, nil
+local easing = false   -- the Anim timer's list 2 is running
 
 function Initialize()
   S = tonumber(SKIN:GetVariable('S'))
@@ -54,6 +57,15 @@ function Scroll(n)
 end
 
 local function ease(v, target) return v + (target - v) * 0.2 end
+
+-- One easing step toward target, snapping once within eps; moving is set when it hasn't arrived.
+local moving
+local function toward(v, target, eps)
+  local n = ease(v, target)
+  if math.abs(target - n) < eps then return target end
+  moving = true
+  return n
+end
 
 local function set(name, value)
   if sent[name] ~= value then
@@ -179,35 +191,52 @@ function Frame()
   SKIN:Bang('!Redraw')
 end
 
-function Update()
-  if frame % 30 == 0 then refresh() end
-  frame = frame + 1
-
-  -- a row that emptied out sends the view back up
-  if page > rows() - 1 then slideTo(rows() - 1) end
-
+-- One easing frame for every tile and outline; returns true once nothing is moving.
+local function advance()
+  moving = false
   local occupied = {}
   for i, s in ipairs(slots) do
     if s.key then
       local d = s.data
-      s.a = s.leaving and s.a * 0.65 or ease(s.a, 255)   -- leave fast so the slide-up isn't crowded
+      if s.leaving then s.a = s.a * 0.65; moving = true      -- leave fast so the slide-up isn't crowded
+      else s.a = toward(s.a, 255, 1) end
       if s.leaving and s.a < 4 then
         slots[i] = {}
         SKIN:Bang('!HideMeterGroup', 'S' .. i)
       else
         if not s.leaving then
           occupied[s.cell] = true
-          s.x, s.y = ease(s.x, cells[s.cell][1]), ease(s.y, cells[s.cell][2])
+          s.x, s.y = toward(s.x, cells[s.cell][1], 0.1), toward(s.y, cells[s.cell][2], 0.1)
         end
-        s.lvl = ease(s.lvl, d.level)
-        s.gap = ease(s.gap, d.charging and 20 or 0)
+        s.lvl = toward(s.lvl, d.level, 0.05)
+        s.gap = toward(s.gap, d.charging and 20 or 0, 0.05)
       end
     end
   end
 
   -- outline rings fade out under occupied cells and back in when a cell empties
-  for j = 1, CELLS do cellA[j] = ease(cellA[j], occupied[j] and 0 or OUTLINE) end
+  for j = 1, CELLS do cellA[j] = toward(cellA[j], occupied[j] and 0 or OUTLINE, 0.5) end
 
   render()
+  return not moving
+end
+
+-- The Anim timer's list 2: one easing frame, drawn; stops itself once everything has settled.
+function Step()
+  local settled = advance()
+  SKIN:Bang('!UpdateMeter', '*')
+  SKIN:Bang('!Redraw')
+  if settled then easing = false; SKIN:Bang('!CommandMeasure', 'Anim', 'Stop 2') end
+end
+
+-- Once a second: fresh data, then ease on the timer if anything has somewhere to go.
+function Update()
+  refresh()
+  -- a row that emptied out sends the view back up
+  if page > rows() - 1 then slideTo(rows() - 1) end
+  if not advance() and not easing then
+    easing = true
+    SKIN:Bang('!CommandMeasure', 'Anim', 'Execute 2')
+  end
   return 0
 end
