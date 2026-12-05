@@ -6,17 +6,23 @@ S=1.25
 ; Grid: a small card is Unit square; a large one spans 2 units + the gap between them.
 Unit=120
 Gap=12
-; Card corner radius, drawn as Apple-style continuous corners by Squircle.lua.
+; Card corner radius in logical px (x S = screen px): 17 x 1.25 = 21.25 px. Drawn as Apple-style continuous
+; corners by Squircle.lua; PulseTemps clips each card window to the same shape.
 Radius=17
 CardPath=0,0 | LineTo 1,1
 ; Frames per data sample: 30 x 33 ms = ~1 s.
 Tick=30
-; Black tint over the glass: lower the last number for clearer glass, raise it for more solid.
-Ground=0,0,0,150
-; Card border: black, lifting to dark grey on hover.
-EdgeIdle=0,0,0,255
+; Card background tint: lower the last number for clearer glass, raise it for more solid. 255 (with Opacity 225)
+; is as dark as the old FrostedGlass layer + tint 150 looked.
+Ground=0,0,0,255
+; Card border: grey all the time, thicker on hover (the width in px; the border sits half a pixel inside the
+; card edge, so a 3 px stroke shows about 2 px).
+EdgeIdle=70,72,78,255
 EdgeHover=70,72,78,255
 Edge=#EdgeIdle#
+EdgeWIdle=1
+EdgeWHover=3
+EdgeW=#EdgeWIdle#
 ; Whole-widget opacity, 0-255 (text included).
 Opacity=225
 Ink=237,238,240
@@ -27,10 +33,13 @@ Font=SF Pro Display Regular
 FontSemi=SF Pro Display Medium
 FontNumber=SF Pro Display Bold
 
-; Real blur behind the card (Acrylic adds a grey layer that reads as flat). Corner=Round is ~8px x scaling, so the shape radius matches it.
+; Windows' blur layer behind the card, turned OFF (2026-12-06): on this Windows build it didn't blur (backdrop
+; detail showed through sharp), Windows rounds it to its own 8 px corner and ignores the card's shape, so it
+; showed as a dark box past the 22 pt corners. Remove Disabled=1 to bring it back.
 [Glass]
 Measure=Plugin
 Plugin=FrostedGlass
+Disabled=1
 Type=Blur
 Border=None
 Corner=Round
