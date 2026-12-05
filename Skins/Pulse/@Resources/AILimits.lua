@@ -1,5 +1,5 @@
--- AI limits card: one row per Claude account (from `cswap list --json`, re-run every minute)
--- plus a Codex row (PulseTemps copies Codex's last logged limits to the registry). Each row has
+-- AI limits card: one row per Claude account (from `cswap list --json`, re-run every minute).
+-- (The Codex row was removed 2026-11-28.) Each row has
 -- a 5-hour and a weekly ring with time-to-reset under it (hover: the reset clock time); rows spread
 -- evenly below the column headers. A window whose reset time has
 -- passed counts as 0%.
@@ -87,21 +87,12 @@ local function claudeRows(rows)
   end
 end
 
-local function codexRow(rows)
-  local function reg(m) return tonumber(SKIN:GetMeasure(m):GetStringValue()) end
-  local five, week = reg('CodexFive'), reg('CodexWeek')
-  if not five and not week then return end
-  rows[#rows + 1] = { name = 'Codex', account = 'Codex CLI',
-    a = usage(five, reg('CodexFiveReset')), b = usage(week, reg('CodexWeekReset')) }
-end
-
 function Update()
   if tick % 60 == 0 then SKIN:Bang('!CommandMeasure', 'CSwap', 'Run') end
   tick = tick + 1
 
   local rows = {}
   claudeRows(rows)
-  codexRow(rows)
   local n = math.min(#rows, ROWS)
   local h = 214 / math.max(n, 1)   -- rows fill y 26..240, below the column headers
 
