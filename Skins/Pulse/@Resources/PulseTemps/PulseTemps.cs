@@ -545,9 +545,11 @@ class PulseTemps
     // Open tasks from the To Do app's own database for the pinned account. It's copied (with its
     // -wal/-shm) and read from the copy, so the app is never locked; only when the app has written
     // since. Records are separated by \x1E, fields by \x1F:
-    //   ToDo:      title, list id, due (yyyy-MM-dd or empty), important (0/1); due first, then
-    //              important, then newest (the widget filters by list)
+    //   ToDo:      title, list id, due (yyyy-MM-dd or empty), important (0/1), task id, repeating
+    //              (0/1); due first, then important, then newest (the widget filters by list)
     //   ToDoLists: list id, name, open tasks, default (0/1); the default list first, then app order
+    // Tasks ticked in the widget but not saved yet (ToDoPending, see PulseAct todo-done) are left
+    // out, and the open counts are taken after that, so the widget is right before the app syncs.
 
     [DllImport("winsqlite3.dll")] static extern int sqlite3_open_v2(byte[] file, out IntPtr db, int flags, IntPtr vfs);
     [DllImport("winsqlite3.dll")] static extern int sqlite3_prepare_v2(IntPtr db, byte[] sql, int bytes, out IntPtr stmt, IntPtr tail);
@@ -558,6 +560,7 @@ class PulseTemps
 
     const int TODO_MAX = 500;   // tasks published (all lists); the widget shows one list
     static DateTime todoSeen;
+    static string todoPendingSeen;
 
     static void WriteToDo(RegistryKey key)
     {
@@ -578,32 +581,42 @@ class PulseTemps
                 if (t > stamp) { stamp = t; src = Path.Combine(dir, "todosqlite.db"); }
             }
         }
-        if (src == null || stamp == todoSeen) return;
+        string pendingRaw = key.GetValue("ToDoPending") as string ?? "";
+        if (src == null || (stamp == todoSeen && pendingRaw == todoPendingSeen)) return;
 
         string copy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Pulse\ToDo");
         Directory.CreateDirectory(copy);
-        foreach (string ext in new[] { "", "-wal", "-shm" })
+        if (stamp != todoSeen)
         {
-            string from = src + ext, to = Path.Combine(copy, "todosqlite.db" + ext);
-            if (File.Exists(from)) File.Copy(from, to, true); else if (File.Exists(to)) File.Delete(to);
+            foreach (string ext in new[] { "", "-wal", "-shm" })
+            {
+                string from = src + ext, to = Path.Combine(copy, "todosqlite.db" + ext);
+                if (File.Exists(from)) File.Copy(from, to, true); else if (File.Exists(to)) File.Delete(to);
+            }
         }
 
         string db = Path.Combine(copy, "todosqlite.db");
+        var pending = new HashSet<string>(pendingRaw.Split(new[] { '\x1E' }, StringSplitOptions.RemoveEmptyEntries));
         var rows = Sql(db,
-            "select t.subject, f.local_id, substr(coalesce(t.due_date, ''), 1, 10), case when t.importance > 0 then 1 else 0 end " +
+            "select t.subject, f.local_id, substr(coalesce(t.due_date, ''), 1, 10), case when t.importance > 0 then 1 else 0 end, " +
+            "t.local_id, case when coalesce(t.recurrence_type, '') <> '' then 1 else 0 end " +
             "from tasks t join task_folders f on f.local_id = t.task_folder_local_id " +
             "where t.deleted = 0 and f.deleted = 0 and t.status <> 'Completed' " +
-            "order by coalesce(t.due_date, '') = '', t.due_date, t.importance desc, t.created_datetime desc", 4);
+            "order by coalesce(t.due_date, '') = '', t.due_date, t.importance desc, t.created_datetime desc", 6);
+        rows.RemoveAll(r => pending.Contains(r[4]));
+        var open = new Dictionary<string, int>();
+        foreach (var r in rows) { int n; open.TryGetValue(r[1], out n); open[r[1]] = n + 1; }
         var lists = Sql(db,
-            "select f.local_id, f.name, count(t._id), f.is_default from task_folders f " +
-            "left join tasks t on t.task_folder_local_id = f.local_id and t.deleted = 0 and t.status <> 'Completed' " +
-            "where f.deleted = 0 group by f.local_id order by f.is_default desc, f.position", 4);
+            "select f.local_id, f.name, '', f.is_default from task_folders f " +
+            "where f.deleted = 0 order by f.is_default desc, f.position", 4);
+        foreach (var l in lists) { int n; open.TryGetValue(l[0], out n); l[2] = n.ToString(); }
         if (rows.Count > TODO_MAX) rows.RemoveRange(TODO_MAX, rows.Count - TODO_MAX);
         key.SetValue("ToDo", Records(rows));
         key.SetValue("ToDoLists", Records(lists));
         key.SetValue("ToDoOpen", rows.Count, RegistryValueKind.DWord);
         key.SetValue("ToDoSynced", ((long)(stamp - new DateTime(1970, 1, 1)).TotalSeconds).ToString());
         todoSeen = stamp;
+        todoPendingSeen = pendingRaw;
     }
 
     static string Records(List<string[]> rows)
