@@ -4,11 +4,13 @@
 --      frame) or triple-clicking it (StackCard.lua)
 --   B: Calendar <-> Media (2x2), switched by Media.lua: the turntable takes the calendar's spot while
 --      music plays; see Media.lua.
+--   C: To Do <-> Homelab (2x2), switched by swiping left or right on either card (a cross-fade)
 
 local Stacks = {}
 
 Stacks.members = {
   A = { 'Pulse\\AI', 'Pulse\\GitHub' },
+  C = { 'Pulse\\ToDo', 'Pulse\\Homelab' },
 }
 
 local function file() return SKIN:GetVariable('@') .. 'Stacks.inc' end
