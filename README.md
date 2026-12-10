@@ -18,6 +18,7 @@ animations. Everything idles at near-zero CPU, and animations only run while som
 | **Calendar** | 2×1 | Today plus the month grid (a 2×2 variant is included) | Scroll: change month · click the left side: back to today |
 | **Media** | 2×2 | A turntable for whatever is playing (Spotify, a browser tab, any app in Windows' media controls)³: the cover art as a spinning picture disc, a progress ring and a tonearm that tracks the song. It takes the calendar's spot while music plays and hands it back when it stops | Click the record: play/pause · buttons: previous / next |
 | **AI limits** · **GitHub** | 2×2 | One card, two pages. AI limits: 5-hour and weekly usage per Claude account (needs [cswap](#ai-limits)). GitHub: last 3 months of contributions, totals, public repos, best day (public data, no token) | Scroll: slide to the other page · hover: reset times · double-click: your GitHub profile |
+| **Homelab** | 2×2 (card) and 4×1 (strip) | Your home server, from the homelab dashboard's read-only feed⁴: up or down, uptime, memory / temperature / storage bars, apps and their states, the newest alert, sessions, last backup. The card shares To Do's spot; the strip is a wide bar for the bottom of the screen (off in the layout: turn it on from Rainmeter) | Swipe the touchpad left or right, or double-click: switch between To Do and Homelab · right-click: open the dashboard, or change the address and key |
 | **Screen time** | 2×1 | Today's total, hourly bars, top apps² | Click: a full breakdown in the centre of the screen |
 | **To Do** | 2×1 | Open tasks from one Microsoft To Do list (your default *Tasks* list unless you pick another)², with due dates (red overdue, blue today) and a star for important ones | Scroll the list · click the left side to pick a list · click a task to open To Do |
 | **Control bar** | 2×½ | Power plan, Legion mode¹, temp-file cleaner, Galaxy Buds battery², Quick Share | Click an icon to open its options in place |
@@ -25,6 +26,7 @@ animations. Everything idles at near-zero CPU, and animations only run while som
 
 ¹ Lenovo Legion / LOQ laptops only (read from Lenovo's GameZone WMI interface).
 ² Needs the [helper](#the-helper-optional).
+⁴ Needs the homelab dashboard (its Widgets page makes a read-only key). Put the address and key in `@Resources\Homelab.inc`, or right-click the card; the file is kept when Pulse updates. Behind Cloudflare Access, add a service token there too.
 ³ Needs the WindowsNowPlaying plugin (by deathcrafter, from the Rainmeter forums). To check a "playing" stream that has no length, it listens to the speaker output level (never the microphone).
 
 ## Screenshots
