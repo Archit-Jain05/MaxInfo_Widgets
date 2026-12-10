@@ -80,7 +80,7 @@ function Show(state)
 
   local mem, temp, disk = tonumber(field(js, 'usedPct')) or 0, tonumber(field(js, 'tempC')) or 0, tonumber(field(js, 'diskUsedPct')) or 0
   set('MemV', mem .. '%'); set('MemW', mem); set('MemC', usage(mem))
-  set('TempV', temp)   -- the degree sign is in the meter (Lua text reaches Rainmeter as ANSI); set('TempW', math.min(100, math.floor(temp / 85 * 100 + 0.5))); set('TempC', temp >= 70 and RED or temp >= 60 and AMBER or GREEN)
+  set('TempV', temp); set('TempW', math.min(100, math.floor(temp / 85 * 100 + 0.5))); set('TempC', temp >= 70 and RED or temp >= 60 and AMBER or GREEN)   -- the degree sign is in the meter (Lua text reaches Rainmeter as ANSI)
   set('DiskV', disk .. '%'); set('DiskW', disk); set('DiskC', usage(disk))
 
   local apps = split(field(js, 'apps'), ';')
