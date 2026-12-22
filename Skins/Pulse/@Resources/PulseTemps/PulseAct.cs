@@ -15,6 +15,9 @@
 //   disc <cover|-> <out.png> <px>   a picture-disc record for the media card: the cover cropped
 //                    to a circle at exactly px (Rainmeter's Rotator can't scale), with vinyl
 //                    grooves and a centre hole; "-" for a plain black record
+//   photo <in> <out.png> <px>   the photo card's picture: the centre square at exactly px, in greyscale
+//   clockglyphs <font face> <em px> <dir>   the desktop clock's digits for its animations: outlines (glyphs.lua),
+//                    filled digit images and the dissolve's grain masks
 // Cleaning never follows junctions or symlinks out of %TEMP%; a link is removed, not its target.
 using System;
 using System.Collections.Generic;
@@ -100,6 +103,15 @@ class PulseAct
                     int px;
                     if (args.Length < 4 || !int.TryParse(args[3], out px) || px < 16 || px > 2000) return 1;
                     return Disc(args[1], args[2], px);
+                case "photo":
+                    int side;
+                    if (args.Length < 4 || !int.TryParse(args[3], out side) || side < 16 || side > 2000) return 1;
+                    return Photo(args[1], args[2], side);
+                case "clockglyphs":
+                    float em;
+                    if (args.Length < 4 || !float.TryParse(args[2], System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out em) || em < 8 || em > 1000) return 1;
+                    return ClockGlyphs(args[1], em, args[3]);
             }
         }
         return 1;
@@ -349,6 +361,157 @@ class PulseAct
             File.Move(tmp, output);
         }
         return 0;
+    }
+
+    // ---- Photo card --------------------------------------------------------------------------
+    // The picture's centre square at exactly px, in greyscale, so Rainmeter only holds a small bitmap
+    // (it keeps every image in memory at full size: a 3000 px photo would cost ~36 MB). Turned upright
+    // first if the camera tagged it as rotated. Written to a temp file and moved into place so Rainmeter
+    // never reads half. Exit 1 if the file can't be read (WebP: GDI+ has no decoder); the card then
+    // shows the original, still greyscale through its meter.
+    // ---- Desktop clock digits -----------------------------------------------------------------
+    // The clock (Clock.lua) animates changing digits with Rainmeter shapes, so it needs each glyph's outline: the
+    // digits and the colon of the clock's font at its size, flattened to polygons (px; origin = the pen position at
+    // the top of the line, as GDI+ lays text out with GenericTypographic). Written as a Lua table. For the dissolve,
+    // each glyph is also drawn into a PNG of one shared cell size, and MASKS grain masks are made at half that
+    // size (so each mask pixel covers a 2x2 block of the digit): a fixed random value per block against a soft
+    // threshold that rises from frame to frame.
+    const int MASKS = 20;
+
+    static int ClockGlyphs(string face, float em, string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        System.Drawing.FontFamily fam = null;
+        var style = System.Drawing.FontStyle.Regular;
+        try { fam = new System.Drawing.FontFamily(face); } catch { }
+        if (fam == null && face.EndsWith(" Bold"))   // "SF Pro Display Bold" is the Bold style of "SF Pro Display" to GDI+
+        {
+            try { fam = new System.Drawing.FontFamily(face.Substring(0, face.Length - 5)); style = System.Drawing.FontStyle.Bold; } catch { }
+        }
+        if (fam == null) return 1;
+        const string chars = "0123456789:";
+        var paths = new Dictionary<char, System.Drawing.Drawing2D.GraphicsPath>();
+        System.Drawing.RectangleF cell = System.Drawing.RectangleF.Empty;
+        foreach (char c in chars)
+        {
+            var gp = new System.Drawing.Drawing2D.GraphicsPath();
+            gp.AddString(c.ToString(), fam, (int)style, em, new System.Drawing.PointF(0, 0), System.Drawing.StringFormat.GenericTypographic);
+            gp.Flatten(new System.Drawing.Drawing2D.Matrix(), 0.2f);
+            paths[c] = gp;
+            var b = gp.GetBounds();
+            cell = cell.IsEmpty ? b : System.Drawing.RectangleF.Union(cell, b);
+        }
+        int W = (int)Math.Ceiling(cell.Width) + 4, H = (int)Math.Ceiling(cell.Height) + 4;
+        float ox = 2 - cell.Left, oy = 2 - cell.Top;   // a glyph's origin inside the cell images
+
+        var lua = new StringBuilder();
+        lua.Append("-- Written by PulseAct clockglyphs: the clock font's digits as polygons (px). Don't edit.\n");
+        lua.AppendFormat(inv, "return {{ em = {0:0.##}, face = '{1}', cellW = {2}, cellH = {3}, cellX = {4:0.##}, cellY = {5:0.##}, masks = {6},\n",
+            em, face.Replace("'", ""), W, H, -ox, -oy, MASKS);
+        foreach (char c in chars)
+        {
+            var gp = paths[c];
+            var pts = gp.PathPoints;
+            var types = gp.PathTypes;
+            var b = gp.GetBounds();
+            lua.AppendFormat(inv, "  ['{0}'] = {{ box = {{ {1:0.##}, {2:0.##}, {3:0.##}, {4:0.##} }}, figs = {{\n", c, b.Left, b.Top, b.Right, b.Bottom);
+            int start = 0;
+            for (int i = 0; i < pts.Length; i++)
+            {
+                bool last = i == pts.Length - 1 || (types[i + 1] & 0x07) == 0;
+                if (!last) continue;
+                double len = 0;
+                lua.Append("    { ");
+                for (int j = start; j <= i; j++)
+                {
+                    lua.AppendFormat(inv, "{0:0.##},{1:0.##},", pts[j].X, pts[j].Y);
+                    int k = j == i ? start : j + 1;   // closing back to the start
+                    len += Math.Sqrt(Math.Pow(pts[k].X - pts[j].X, 2) + Math.Pow(pts[k].Y - pts[j].Y, 2));
+                }
+                lua.AppendFormat(inv, " len = {0:0.##} }},\n", len);
+                start = i + 1;
+            }
+            lua.Append("  } },\n");
+            // the filled glyph in the shared cell, for the dissolve
+            using (var bmp = new System.Drawing.Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            using (var g = System.Drawing.Graphics.FromImage(bmp))
+            using (var shifted = (System.Drawing.Drawing2D.GraphicsPath)gp.Clone())
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.Clear(System.Drawing.Color.Transparent);
+                var m = new System.Drawing.Drawing2D.Matrix(); m.Translate(ox, oy);
+                shifted.Transform(m);
+                g.FillPath(System.Drawing.Brushes.White, shifted);
+                bmp.Save(Path.Combine(dir, "g" + (c == ':' ? "colon" : c.ToString()) + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+        lua.Append("}\n");
+        File.WriteAllText(Path.Combine(dir, "glyphs.lua"), lua.ToString(), Encoding.ASCII);
+
+        // grain masks (full cell size: Rainmeter sizes a masked image to its mask): one random value per 2x2 block;
+        // frame k shows the blocks whose value is under a rising soft threshold
+        int mw = (W + 1) / 2;
+        var rnd = new Random(20261211);
+        var noise = new double[mw * ((H + 1) / 2)];
+        for (int i = 0; i < noise.Length; i++) noise[i] = rnd.NextDouble();
+        const double soft = 0.18;
+        for (int k = 1; k <= MASKS; k++)
+        {
+            double t = (double)k / MASKS * (1 + soft);
+            using (var bmp = new System.Drawing.Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            {
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        double a = Math.Max(0, Math.Min(1, (t - noise[(y / 2) * mw + x / 2]) / soft));
+                        a = a * a * (3 - 2 * a);
+                        bmp.SetPixel(x, y, System.Drawing.Color.FromArgb((int)(a * 255), 255, 255, 255));
+                    }
+                bmp.Save(Path.Combine(dir, "m" + k + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+            }
+        }
+        return 0;
+    }
+
+    static int Photo(string input, string output, int px)
+    {
+        try
+        {
+            using (var fs = new FileStream(input, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var img = System.Drawing.Image.FromStream(fs))
+            using (var bmp = new System.Drawing.Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            using (var g = System.Drawing.Graphics.FromImage(bmp))
+            using (var grey = new System.Drawing.Imaging.ImageAttributes())
+            {
+                if (Array.IndexOf(img.PropertyIdList, 0x0112) >= 0)   // EXIF orientation
+                    switch (img.GetPropertyItem(0x0112).Value[0])
+                    {
+                        case 3: img.RotateFlip(System.Drawing.RotateFlipType.Rotate180FlipNone); break;
+                        case 6: img.RotateFlip(System.Drawing.RotateFlipType.Rotate90FlipNone); break;
+                        case 8: img.RotateFlip(System.Drawing.RotateFlipType.Rotate270FlipNone); break;
+                    }
+                // every channel = luminance (Rec. 601 weights)
+                float r = 0.299f, gn = 0.587f, b = 0.114f;
+                grey.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix(new float[][] {
+                    new[] { r, r, r, 0f, 0f }, new[] { gn, gn, gn, 0f, 0f }, new[] { b, b, b, 0f, 0f },
+                    new[] { 0f, 0f, 0f, 1f, 0f }, new[] { 0f, 0f, 0f, 0f, 1f } }));
+                grey.SetWrapMode(System.Drawing.Drawing2D.WrapMode.TileFlipXY);   // no faded fringe at the edges
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.CompositingQuality = System.Drawing.Drawing2D.CompositingQuality.HighQuality;
+                int side = Math.Min(img.Width, img.Height);
+                g.DrawImage(img, new System.Drawing.Rectangle(0, 0, px, px), (img.Width - side) / 2, (img.Height - side) / 2,
+                    side, side, System.Drawing.GraphicsUnit.Pixel, grey);
+                string tmp = output + ".tmp";
+                bmp.Save(tmp, System.Drawing.Imaging.ImageFormat.Png);
+                if (File.Exists(output)) File.Delete(output);
+                File.Move(tmp, output);
+            }
+            return 0;
+        }
+        catch { return 1; }
     }
 
     static bool IsLink(FileSystemInfo f) { return (f.Attributes & FileAttributes.ReparsePoint) != 0; }

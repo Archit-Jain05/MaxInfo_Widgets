@@ -30,7 +30,9 @@ local prog, progRead, progAt, songLen = 0, 0, 0, 0   -- shown progress (0..1), l
 -- turntable shows only while something plays: it takes over as soon as playback starts, from the
 -- calendar's top-left, and hands back GRACE seconds after it stops or pauses (just enough to ride over
 -- a track change).
-local CALENDAR, GRACE = 'Pulse\\Calendar', 3
+local CALENDAR, GRACE = 'Calendar', 3   -- (names in this copy's folder: Here, from Theme.inc)
+local PHOTOS = { 'ScreenTime' }   -- the card under the calendar (screen time since 2026-12-06): the turntable reaches down over it
+local function photos(bang) for _, p in ipairs(PHOTOS) do SKIN:Bang(bang, SKIN:GetVariable('Here', 'Pulse\\') .. p) end end
 -- A player can close without telling Windows it stopped, leaving a session that says "playing" forever
 -- with its position frozen. Real playback moves the position every second, so "playing" with a frozen
 -- position for STALE seconds counts as stopped.
@@ -49,7 +51,7 @@ local function calendarSpot()
   if not f then return nil end
   local text = f:read('*a'); f:close()
   text = text:gsub('%z', '')   -- Rainmeter.ini is UTF-16: drop the zero bytes to read it as text
-  local section = text:match('%[Pulse\\Calendar%]([^%[]*)')
+  local section = text:match('%[' .. (SKIN:GetVariable('Here', 'Pulse\\') .. CALENDAR):gsub('%p', '%%%0') .. '%]([^%[]*)')
   if not section then return nil end
   return tonumber(section:match('WindowX=(%-?%d+)')), tonumber(section:match('WindowY=(%-?%d+)'))
 end
@@ -57,12 +59,12 @@ end
 local function showDeck()
   local x, y = calendarSpot()
   if x and y then SKIN:Bang('!Move', x, y) end   -- on the calendar's top-left (the small calendar is 2x1: it extends below)
-  SKIN:Bang('!ShowFade'); SKIN:Bang('!HideFade', CALENDAR)
+  SKIN:Bang('!ShowFade'); SKIN:Bang('!HideFade', SKIN:GetVariable('Here', 'Pulse\\') .. CALENDAR); photos('!HideFade')
   onStage = true
 end
 
 local function showCalendar()
-  SKIN:Bang('!ShowFade', CALENDAR); SKIN:Bang('!HideFade')
+  SKIN:Bang('!ShowFade', SKIN:GetVariable('Here', 'Pulse\\') .. CALENDAR); photos('!ShowFade'); SKIN:Bang('!HideFade')
   onStage = false
 end
 local sent = {}
@@ -172,7 +174,7 @@ end
 
 function Initialize()
   S = tonumber(SKIN:GetVariable('S'))
-  D = tonumber(SKIN:GetVariable('DiscPx'))
+  D = math.floor(168 * tonumber(SKIN:GetVariable('S')) + 0.5)   -- = DiscPx in Media.ini: 2 x 84 logical px
 end
 
 function Update()
@@ -231,7 +233,7 @@ function Update()
   -- stack B: turntable while music plays, calendar once it's been quiet for GRACE seconds
   if playing() then lastPlayed = now end
   if onStage == nil then
-    if playing() then showDeck() else SKIN:Bang('!Hide'); SKIN:Bang('!Show', CALENDAR); onStage = false end
+    if playing() then showDeck() else SKIN:Bang('!Hide'); SKIN:Bang('!Show', SKIN:GetVariable('Here', 'Pulse\\') .. CALENDAR); photos('!Show'); onStage = false end
   elseif playing() and not onStage then showDeck()
   elseif onStage and now - lastPlayed > GRACE then showCalendar() end
 

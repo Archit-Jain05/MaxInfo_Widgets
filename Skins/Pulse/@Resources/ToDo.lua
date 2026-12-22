@@ -22,16 +22,16 @@
 -- read from the To Do app's own database, so it's as fresh as the app's last sync.
 -- This file is saved as UTF-16 so Rainmeter hands Lua UTF-8: titles keep emoji and any script.
 
-local SLOTS, VISIBLE = 11, 6               -- row meters in ToDo.ini, rows that fit below the header
-local TOP, PITCH = 62, 25                  -- first row's text top, row pitch
-local TITLE_W = 190                        -- title width with nothing on the right (room left for the bin)
-local BAR_TOP, BAR_H = 58, 150             -- scrollbar track
+local SLOTS, VISIBLE = 11, 4               -- row meters in ToDo.ini, rows that fit beside the date panel
+local TOP, PITCH = 18.5, 39                  -- first row's text top (its pill starts 4.5 above), row pitch
+local TITLE_W = 118                        -- title width (room left for the bin); the due date sits under the title
+local BAR_TOP, BAR_H = 14, 158             -- scrollbar track
 local BLUE, RED, MUTED = '10,132,255', '255,69,58', '150,155,164'
 local DURATION = 0.2                       -- glide per notch, seconds (on the Anim ActionTimer)
 local TICK_SHOW = 1.2                      -- seconds a ticked task stays (checked) before it goes
 local STRIKE = 0.3                          -- seconds for the strike line to cross a ticked title
 local ARM = 3                               -- seconds an armed bin waits for the second click
-local DROP_ROWS, DROP_PITCH = 9, 20         -- dropdown rows (meters in ToDo.ini) and their pitch
+local DROP_ROWS, DROP_PITCH = 7, 20         -- dropdown rows (meters in ToDo.ini) and their pitch
 
 local sent, S = {}, nil
 local items = {}                           -- rows: { title, right, rightColor, fill, id, repeating, kind ('head'/'done') }
@@ -105,6 +105,15 @@ end
 
 -- Fills the row slots from the items for the current scroll offset, positions them, and sets the
 -- scrollbar. Slot k shows item floor(pos) + k; the fraction of pos shifts them all up.
+-- a title's drawn width in px (the [Measurer] meter, same font as the titles; remembered per title)
+local function textW(s)
+  if not widths[s] then
+    SKIN:Bang('!SetOption', 'Measurer', 'Text', s); SKIN:Bang('!UpdateMeter', 'Measurer')
+    widths[s] = SKIN:GetMeter('Measurer'):GetW()
+  end
+  return widths[s]
+end
+
 local function render()
   local base = math.floor(pos)
   local frac = pos - base
@@ -119,7 +128,10 @@ local function render()
       if changed then SKIN:Bang('!UpdateMeter', 'R' .. k) end
       local rw = it[2] == '' and 0 or SKIN:GetMeter('R' .. k):GetW()
       set('T' .. k, it[1])
-      set('TW' .. k, string.format('%.1f', TITLE_W * S - (rw > 0 and rw + 6 * S or 0)))
+      set('TY' .. k, string.format('%.1f', (TOP + (k - 1 - frac) * PITCH + (it[2] == '' and 3.4 or -2.5)) * S))   -- one line: centred in the pill, two: title above the due date
+      set('TW' .. k, string.format('%.1f', TITLE_W * S))
+      -- the full title as a hover bubble, only when it doesn't fit
+      set('TT' .. k, (kind ~= 'head' and textW(it[1]) > TITLE_W * S) and it[1] or '')
       set('RC' .. k, it[3])
       set('CF' .. k, done and BLUE or it[4])
       set('MA' .. k, done and 255 or 0)            -- the check mark
@@ -127,21 +139,20 @@ local function render()
       -- and a line strikes through it, left to right (Frame keeps drawing until it's across)
       local sw = 0
       if done then
-        if not widths[it[1]] then
-          SKIN:Bang('!SetOption', 'Measurer', 'Text', it[1]); SKIN:Bang('!UpdateMeter', 'Measurer')
-          widths[it[1]] = SKIN:GetMeter('Measurer'):GetW()
-        end
         local x = kind == 'done' and 1 or math.min(1, (os.clock() - done) / STRIKE)
-        sw = math.min(widths[it[1]], tonumber(sent['TW' .. k]) or 0) * (1 - (1 - x) ^ 3)
+        sw = math.min(textW(it[1]), tonumber(sent['TW' .. k]) or 0) * (1 - (1 - x) ^ 3)
       end
       set('SW' .. k, string.format('%.1f', sw))
       set('A' .. k, kind == 'head' and 0 or 255)   -- the 'completed' row has no circle (nor hover)
-      set('LA' .. k, idx > 1 and 18 or 0)          -- hairline above every row but the first
-      -- the bin (shown on hover): only for tasks the app knows (an id), red while armed
+      set('LA' .. k, 0)                            -- (no hairlines between the pills)
+      set('HB' .. k, kind == 'head' and 0 or 16); set('HC' .. k, '255,255,255'); set('CA' .. k, done and 255 or 0)   -- the pill behind a task
+      -- the bin (shown on hover): only for tasks the app knows (an id); while armed its chip is red
       set('DO' .. k, (it[5] and (kind == 'done' or not done)) and 1 or 0)
-      set('DC' .. k, (it[5] and it[5] == armed and os.clock() - armedAt < ARM) and RED or '237,238,240')
+      local isArmed = it[5] and it[5] == armed and os.clock() - armedAt < ARM
+      set('DC' .. k, RED)                                        -- the bin is always red
+      set('IPC' .. k, isArmed and '110,28,24' or '24,25,28')      -- armed (one more click deletes): its chip turns red
     else
-      set('T' .. k, ''); set('R' .. k, ''); set('A' .. k, 0); set('TA' .. k, 0); set('MA' .. k, 0); set('LA' .. k, 0); set('SW' .. k, '0'); set('DO' .. k, 0)
+      set('T' .. k, ''); set('R' .. k, ''); set('A' .. k, 0); set('TA' .. k, 0); set('MA' .. k, 0); set('LA' .. k, 0); set('HB' .. k, 0); set('SW' .. k, '0'); set('DO' .. k, 0); set('TT' .. k, ''); set('CA' .. k, 0); set('CF' .. k, '0,0,0,0')
     end
   end
   local n = #items
@@ -166,23 +177,27 @@ local function renderDrop()
   set('DropH', string.format('%.1f', (12 + math.min(#lists, DROP_ROWS) * DROP_PITCH) * S))
 end
 
--- Sizes the count badge to the count and "pending" (right-aligned), then the list pill: centred in the space left between
--- "To Do" and the badge, with long list names shortened to fit.
+-- Lays out the left panel (the open count and "pending" under the date) and the list pill above the tasks
+-- (long list names are shortened to fit).
 local function header()
-  SKIN:Bang('!UpdateMeter', 'BigText'); SKIN:Bang('!UpdateMeter', 'BigWord'); SKIN:Bang('!UpdateMeter', 'Head')
-  local nw, ww, hw = SKIN:GetMeter('BigText'):GetW(), SKIN:GetMeter('BigWord'):GetW(), SKIN:GetMeter('Head'):GetW()
-  local gap = 3 * S                                   -- between the count and "pending"
-  local w = nw + gap + ww + 20 * S
-  set('BadgeW', string.format('%.1f', w)); set('BadgeX', string.format('%.1f', 240 * S - w))
-  set('NumX', string.format('%.1f', 240 * S - w + 10 * S))
-  set('WordX', string.format('%.1f', 240 * S - w + 10 * S + nw + gap))
-  local left, right = 33 * S + hw, 240 * S - w
-  local c = (left + right) / 2
-  set('LabelMax', string.format('%.1f', math.max(30 * S, right - left - 40 * S)))
-  set('LabelX', string.format('%.1f', c))
+  SKIN:Bang('!UpdateMeter', 'BigText'); SKIN:Bang('!UpdateMeter', 'BigWord')
+  local nw = SKIN:GetMeter('BigText'):GetW()
+  set('NumX', string.format('%.1f', 14 * S))
+  set('WordX', string.format('%.1f', 14 * S + nw + 3 * S))
+  set('BadgeW', '0'); set('BadgeX', '0')
+  set('LabelMax', string.format('%.1f', 57 * S))
+  set('LabelX', string.format('%.1f', 14 * S))
   SKIN:Bang('!UpdateMeter', 'Label')
-  local pw = SKIN:GetMeter('Label'):GetW() + 24 * S
-  set('PillW', string.format('%.1f', pw)); set('PillX', string.format('%.1f', c - pw / 2))
+  set('PillW', string.format('%.1f', 64 * S)); set('PillX', string.format('%.1f', 8 * S))
+  -- the ring: open tasks out of 20, clockwise from the top (two half arcs: one near-360 degree arc draws nothing)
+  local f = math.max(0.02, math.min(1, (tonumber(SKIN:GetVariable('Big')) or 0) / 20))
+  local cx, cy, r, a = 24 * S, 97 * S, 13 * S, f * 2 * math.pi
+  local function pt(x) return cx + r * math.sin(x), cy - r * math.cos(x) end
+  local x1, y1, x2, y2 = pt(a / 2), 0, pt(a), 0
+  local mx, my = pt(a / 2)
+  local ex, ey = pt(a)
+  set('RingPath', string.format('%.1f,%.1f | ArcTo %.1f,%.1f,%.1f,%.1f,0,0,0 | ArcTo %.1f,%.1f,%.1f,%.1f,0,0,0', cx, cy - r, mx, my, r, r, ex, ey, r, r))
+  SKIN:Bang('!UpdateMeter', 'RingArc')
 end
 -- Builds the items (the current list's tasks, or the lists while picking) and the left side.
 -- Tasks ticked here more than TICK_SHOW ago are left out (the helper drops them too).
@@ -243,7 +258,6 @@ local function fill()
       if d[2] == list[1] and not have[d[3]] and not gone[d[3]] and not reopened[d[3]] and not reopenQueued[d[3]] then done[#done + 1] = { d[1], d[3] }; have[d[3]] = true end
     end
     if #done > 0 then
-      items[#items + 1] = { #done .. ' completed', '', MUTED, '0,0,0,0', nil, false, 'head' }
       for _, d in ipairs(done) do items[#items + 1] = { d[1], '', MUTED, BLUE, d[2], false, 'done' } end
     end
   end
@@ -258,7 +272,7 @@ local function fill()
   for id in (str('Reopening') .. '\30'):gmatch('([^\30]+)\30') do if id ~= '0' then pending = pending + 1 end end
   local open = 0
   for _, it in ipairs(items) do if not it[7] and not (it[5] and ticked[it[5]]) then open = open + 1 end end
-  set('Title', (list and list[2] or 'To Do') .. (picking and '  [\\x25B4]' or '  [\\x25BE]'))
+  set('Title', (list and list[2] or 'To Do') .. (picking and ' [\\x25B4]' or ' [\\x25BE]'))
   set('Big', tostring(open))
   set('Sub', pending > 0 and (pending .. ' to save') or age > 86400 and (ago(age) .. ' ago') or '')
   header()
@@ -286,8 +300,29 @@ end
 
 -- Mouse wheel: one row per notch; notches during a glide add to where it's heading. Ignored for a
 -- second after loading (a reload with the cursor over the card sometimes receives a stray scroll).
+-- The full-title bubble for row TipRow (after [TipTimer]'s 2 s): the title comes in as a variable reference, so
+-- Rainmeter fills it in itself (no text through Lua). Under the task's pill, or above it if it would run off the card.
+function ShowTip()
+  local k = tonumber(SKIN:GetVariable('TipRow')) or 0
+  if k < 1 or (SKIN:GetVariable('TT' .. k) or '') == '' then return end
+  SKIN:Bang('!SetOption', 'TipText', 'Text', '#TT' .. k .. '#')
+  SKIN:Bang('!ShowMeterGroup', 'Tip')   -- before measuring: a hidden meter reports a height of 0
+  SKIN:Bang('!UpdateMeter', 'TipText')
+  local h = SKIN:GetMeter('TipText'):GetH() + 12 * S
+  local top = (tonumber(SKIN:GetVariable('Y' .. k)) or 0) - 4.5 * S   -- the pill's top
+  local y = top + 33 * S
+  if y + h > (tonumber(SKIN:GetVariable('CardH')) or 186) * S - 4 * S then y = top - 3 * S - h end
+  set('TipY', string.format('%.1f', y)); set('TipH', string.format('%.1f', h))
+  SKIN:Bang('!UpdateMeterGroup', 'Tip'); SKIN:Bang('!Redraw')
+end
+
+function HideTip()
+  SKIN:Bang('!CommandMeasure', 'TipTimer', 'Stop 1')
+  SKIN:Bang('!HideMeterGroup', 'Tip')
+end
+
 function Scroll(n)
-  if os.clock() - loaded < 1 then return end
+  HideTip()  if os.clock() - loaded < 1 then return end
   if picking then
     dropOff = math.max(0, math.min(#lists - DROP_ROWS, dropOff + n))
     renderDrop(); redraw()
@@ -431,10 +466,11 @@ end
 function Update()
   lists = records(str('Lists'), 4)
   local stamp = str('Synced')
-  if stamp ~= lastSynced then lastSynced = stamp; act('todo-completed') end
+  local copy = (tonumber(SKIN:GetVariable('Mirror', '0')) or 0) > 0   -- a copy on another monitor leaves the background work to the original
+  if stamp ~= lastSynced then lastSynced = stamp; if not copy then act('todo-completed') end end
   local pending = fill()
   -- ticks waiting for To Do to close: try to save them every 5 s
-  if pending > 0 and os.clock() - lastFlush > 5 then lastFlush = os.clock(); act('todo-flush') end
+  if pending > 0 and not copy and os.clock() - lastFlush > 5 then lastFlush = os.clock(); act('todo-flush') end
   if target > maxPos() then glideTo(maxPos()) end
   render()
   return #items

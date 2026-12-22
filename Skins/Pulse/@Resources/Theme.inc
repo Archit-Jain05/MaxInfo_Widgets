@@ -1,8 +1,13 @@
 ; Shared look for every Pulse widget: size, frame rate, colours, fonts and the glass.
 
 [Variables]
+; Which copy this is: 0 = the widget itself; N = its copy on monitor @N (Pulse\MonitorN, made by Pulse settings ->
+; Monitors). Here is the folder its sibling widgets are in, At the monitor suffix for positions on its screen.
+Mirror=0
+Here=Pulse\
+At=
 ; Size knob. 1.25 matches 125% display scaling; change it and refresh to resize.
-S=1.25
+S=1.18
 ; Grid: a small card is Unit square; a large one spans 2 units + the gap between them.
 Unit=120
 Gap=12

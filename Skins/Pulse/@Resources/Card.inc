@@ -13,6 +13,8 @@ LeftMouseDoubleClickAction=["taskmgr.exe"]
 ContextTitle=Open Task Manager
 ContextAction=["taskmgr.exe"]
 OnRefreshAction=[!SetTransparency #Opacity#]
+ContextTitle2=Pulse settings...
+ContextAction2=[!WriteKeyValue Variables OpenAt "#At#" "#SKINSPATH#PulseSettings\Settings.ini"][!ActivateConfig "PulseSettings" "Settings.ini"]
 
 [Variables]
 @Include=#@#Theme.inc

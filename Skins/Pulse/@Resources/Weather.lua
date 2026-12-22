@@ -28,6 +28,7 @@ end
 
 -- Reload with new coordinates when the laptop has moved more than ~1 km.
 local function followLocation()
+  if SKIN:GetVariable('Follow', '1') == '0' then return end   -- Pulse settings -> Weather: a place picked by hand
   local lat = tonumber(SKIN:GetMeasure('GeoLat'):GetStringValue())
   local lon = tonumber(SKIN:GetMeasure('GeoLon'):GetStringValue())
   if not lat or not lon then return end
