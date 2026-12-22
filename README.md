@@ -18,11 +18,12 @@ animations. Everything idles at near-zero CPU, and animations only run while som
 | **Calendar** | 2×1 | Today plus the month grid (a 2×2 variant is included) | Scroll: change month · click the left side: back to today |
 | **Media** | 2×2 | A turntable for whatever is playing (Spotify, a browser tab, any app in Windows' media controls)³: the cover art as a spinning picture disc, a progress ring and a tonearm that tracks the song. It takes the calendar's spot while music plays and hands it back when it stops | Click the record: play/pause · buttons: previous / next |
 | **AI limits** · **GitHub** | 2×2 | One card, two pages. AI limits: 5-hour and weekly usage per Claude account (needs [cswap](#ai-limits)). GitHub: last 3 months of contributions, totals, public repos, best day (public data, no token) | Scroll: slide to the other page · hover: reset times · double-click: your GitHub profile |
-| **Homelab** | 2×2 (card) and 4×1 (strip) | Your home server, from the homelab dashboard's read-only feed⁴: up or down, uptime, memory / temperature / storage bars, apps and their states, the newest alert, sessions, last backup. The card shares To Do's spot; the strip is a wide bar for the bottom of the screen (off in the layout: turn it on from Rainmeter) | Swipe the touchpad left or right, or double-click: switch between To Do and Homelab · right-click: open the dashboard, or change the address and key |
-| **Screen time** | 2×1 | Today's total, hourly bars, top apps² | Click: a full breakdown in the centre of the screen |
-| **To Do** | 2×1 | Open tasks from one Microsoft To Do list (your default *Tasks* list unless you pick another)², with due dates (red overdue, blue today) and a star for important ones | Scroll the list · click the left side to pick a list · click a task to open To Do |
+| **Homelab** | 2×1 (card) and 4×1 (strip) | Your home server, from the homelab dashboard's read-only feed⁴: up or down, uptime, memory and temperature graphs, the number of new alerts with how many apps are up, the newest alert, Claude sessions, last backup. Says *Server down* when it doesn't answer, and keeps trying. The strip is a wide bar for the bottom of the screen (off in the layout: turn it on from Rainmeter) | Click ↻ to refresh now · *Clear alerts* · right-click: open the dashboard, or change the address and key |
+| **Screen time** | 2×1 | Today's total, over a curved bar split between your top apps, with a legend² | Click: a full breakdown in the centre of the screen |
+| **To Do** | 2×1½ | Open tasks from one Microsoft To Do list (your default *Tasks* list unless you pick another)², the number still to do, due dates (red overdue, blue today) | Pick the list at the top left · hover a task for its tick and bin, hold for its full title · *+* adds a task · scroll the list |
 | **Control bar** | 2×½ | Power plan, Legion mode¹, temp-file cleaner, Galaxy Buds battery², Quick Share | Click an icon to open its options in place |
-| **Clock** | | macOS lock-screen style date and time | Double-click: Clock app |
+| **Clock** | | macOS lock-screen style date and time. When it appears, and as digits change, it can flip or draw itself in (trace, write, neon, liquid, brush, dissolve) | Right-click: pick the animation · double-click: Clock app |
+| **Photos** | 1×1, two cards | Square photos from a folder you choose, always in greyscale, a new one every hour; the two cards never show the same photo | Right-click: next photo, choose the folder · scroll: hide the photo (and back) |
 
 ¹ Lenovo Legion / LOQ laptops only (read from Lenovo's GameZone WMI interface).
 ² Needs the [helper](#the-helper-optional).
@@ -81,6 +82,8 @@ It copies the helper to `C:\Program Files\PulseTemps` and adds a scheduled task 
 `PulseAct.exe` runs at user level and handles the control bar's actions (switch power plan, ask the helper for a Legion mode, measure and clean `%TEMP%`).
 
 ## Configure
+
+Right-click any widget and choose **Pulse settings...** for one window with all of it: widgets on and off, copies on other monitors (scaled to fit), corners and opacity, the clock's animation, photo folders, the weather's place, the Homelab address and key, and your GitHub username. Or edit the files:
 
 | What | Where |
 | :--- | :--- |
