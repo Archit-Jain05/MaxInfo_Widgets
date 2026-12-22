@@ -1,3 +1,6 @@
 dist/
 *.exe
 Skins/Pulse/Media/disc*.png
+Skins/Pulse/**/photo*.png
+Skins/Pulse/@Resources/PhotoLocks.txt
+Skins/Pulse/Monitor*/Clock/Glyphs/
