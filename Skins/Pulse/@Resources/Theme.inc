@@ -8,6 +8,9 @@ Here=Pulse\
 At=
 ; Size knob. 1.25 matches 125% display scaling; change it and refresh to resize.
 S=1.18
+; text size factor: 1 here. A copy on a screen whose Windows scaling draws text bigger or smaller sets its own
+; (Mirror.lua measures it), so the text keeps fitting the card
+T=1
 ; Grid: a small card is Unit square; a large one spans 2 units + the gap between them.
 Unit=120
 Gap=12

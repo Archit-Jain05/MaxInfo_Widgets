@@ -5,7 +5,12 @@
 -- next load. While that monitor isn't connected the copy stays hidden (Rainmeter would put it on the main one),
 -- and reloads when it comes back.
 
-local placed, gone = false, false
+-- Text: Rainmeter sizes text by each screen's own Windows scaling but the cards in pixels, so on a TV scaled 150%
+-- the text outgrew its cards. [TextProbe] (Mirror.inc) is a fixed string; its width here against its width on the
+-- laptop gives T, which every FontSize multiplies by (Theme.inc), written to this monitor's Mirror.inc.
+local REF = 75   -- [TextProbe]'s width at 125%, the scaling the widgets are drawn for
+
+local placed, gone, fitted = false, false, false
 local function v(s) return SKIN:ReplaceVariables(s) end
 local function num(s) return tonumber(v(s)) or 0 end
 
@@ -45,6 +50,16 @@ local function place(n)
   end
 end
 
+local function fitText()
+  local m = SKIN:GetMeter('TextProbe')
+  local w = m and m:GetW() or 0
+  if w <= 0 then return end
+  local t = math.floor(REF / w * 100 + 0.5) / 100
+  if math.abs(t - (tonumber(SKIN:GetVariable('T')) or 1)) < 0.03 then return end
+  SKIN:Bang('!WriteKeyValue', 'Variables', 'T', string.format('%.2f', t), v('#SKINSPATH#Pulse\\Monitor#Mirror#\\Mirror.inc'))
+  SKIN:Bang('!Refresh')
+end
+
 function Update()
   local n = tonumber(SKIN:GetVariable('Screen')) or 0
   if n < 1 then return 0 end
@@ -59,6 +74,9 @@ function Update()
   elseif not placed then
     placed = true
     place(n)
+  elseif not fitted then   -- the update after placing, so it measures on this monitor
+    fitted = true
+    fitText()
   end
   return 0
 end

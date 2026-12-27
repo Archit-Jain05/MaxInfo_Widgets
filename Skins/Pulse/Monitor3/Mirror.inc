@@ -12,8 +12,20 @@ At=@3
 Shrink=1
 S=1.25
 Radius=17
+; text size factor, measured on this monitor by Mirror.lua (see Theme.inc)
+T=1
 
 ; places the copy on its monitor each load, and hides it while that monitor isn't connected (Mirror.lua)
 [MirrorPlace]
 Measure=Script
 ScriptFile=#SKINSPATH#Pulse\@Resources\Mirror.lua
+
+; measures how big this monitor draws text, for T (Mirror.lua); left of and above the widget, so it isn't drawn and doesn't
+; change the widget's size (a hidden meter isn't measured)
+[TextProbe]
+Meter=String
+FontFace=Arial
+FontSize=10
+Text=0000000000
+X=-400
+Y=-100
