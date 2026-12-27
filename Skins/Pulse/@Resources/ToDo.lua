@@ -22,12 +22,14 @@
 -- read from the To Do app's own database, so it's as fresh as the app's last sync.
 -- This file is saved as UTF-16 so Rainmeter hands Lua UTF-8: titles keep emoji and any script.
 
-local SLOTS, VISIBLE = 11, 4               -- row meters in ToDo.ini, rows that fit beside the date panel
+local SLOTS, VISIBLE = 6, 4                -- row slots in use (ToDo.ini has 11; at this pitch 7-11 never reach the list area,
 local TOP, PITCH = 18.5, 39                  -- first row's text top (its pill starts 4.5 above), row pitch
 local TITLE_W = 118                        -- title width (room left for the bin); the due date sits under the title
 local BAR_TOP, BAR_H = 14, 158             -- scrollbar track
 local BLUE, RED, MUTED = '10,132,255', '255,69,58', '150,155,164'
-local DURATION = 0.2                       -- glide per notch, seconds (on the Anim ActionTimer)
+local TAU = 0.1                            -- set moves (glideTo) ease to their row with this time constant (s)
+local FRICTION = 0.25                      -- the wheel: each notch pushes the list, which coasts and slows with this
+                                           -- time constant (s); one notch travels about a row, quick notches add up
 local TICK_SHOW = 1.2                      -- seconds a ticked task stays (checked) before it goes
 local STRIKE = 0.3                          -- seconds for the strike line to cross a ticked title
 local ARM = 3                               -- seconds an armed bin waits for the second click
@@ -36,7 +38,9 @@ local DROP_ROWS, DROP_PITCH = 7, 20         -- dropdown rows (meters in ToDo.ini
 local sent, S = {}, nil
 local items = {}                           -- rows: { title, right, rightColor, fill, id, repeating, kind ('head'/'done') }
 local pos, target = 0, 0                   -- scroll offset in rows (pos animates toward target)
-local from, start, sliding = 0, 0, false
+local last, sliding = 0, false            -- last: the time of the previous glide frame
+local vel = 0                              -- wheel coasting speed, rows per second (0 while easing to a row)
+local mouseX, mouseY, hot = nil, nil, 0    -- the cursor at the last notch, and the row it's over while the list moves
 local picking = false                      -- the list dropdown is open
 local dropOff = 0                          -- first list shown in the dropdown
 local deleting = {}                         -- task id -> os.clock() when deleted here
@@ -279,19 +283,18 @@ local function fill()
   return pending
 end
 
-local function easeOut(x) return 1 - (1 - x) ^ 3 end
-
 local function glideTo(p)
   p = math.max(0, math.min(maxPos(), p))
   if p == target and (sliding or pos == p) then return end
-  from, target, start, sliding = pos, p, os.clock(), true
+  target, vel = p, 0
+  if not sliding then sliding, last = true, os.clock() end
   SKIN:Bang('!CommandMeasure', 'Anim', 'Stop 1')
   SKIN:Bang('!CommandMeasure', 'Anim', 'Execute 1')
 end
 
 local function jumpTop()
   SKIN:Bang('!CommandMeasure', 'Anim', 'Stop 1')
-  pos, target, sliding = 0, 0, false
+  pos, target, sliding, vel = 0, 0, false, 0
 end
 
 local function redraw()
@@ -321,14 +324,42 @@ function HideTip()
   SKIN:Bang('!HideMeterGroup', 'Tip')
 end
 
-function Scroll(n)
+-- The list moves under a still cursor, and Rainmeter only re-checks hover when the mouse moves, so while it moves the
+-- row under the cursor gets its chip, tick and bin from here (the same variables its MouseOverAction sets).
+local function hoverUnder()
+  if not mouseX then return end
+  local k = 0
+  if mouseX >= 80 * S and mouseX < 238 * S and mouseY >= 8 * S and mouseY < 178.4 * S then   -- [H] pills inside [List]
+    for j = 1, SLOTS do
+      local top = (tonumber(SKIN:GetVariable('Y' .. j)) or -1e9) - 4.5 * S
+      if mouseY >= top and mouseY < top + 30 * S then k = j; break end
+    end
+  end
+  if k > 0 and (tonumber(SKIN:GetVariable('A' .. k)) or 0) == 0 then k = 0 end   -- the 'completed' heading has no buttons
+  if k == hot then return end
+  hot = k
+  for j = 1, SLOTS do
+    local on = j == k
+    if (SKIN:GetVariable('IP' .. j) == '255') ~= on then
+      SKIN:Bang('!SetVariable', 'HA' .. j, on and 14 or 0); SKIN:Bang('!SetVariable', 'IP' .. j, on and 255 or 0)
+    end
+  end
+end
+
+function Scroll(n, mx, my)
   HideTip()  if os.clock() - loaded < 1 then return end
+  mouseX, mouseY, hot = tonumber(mx), tonumber(my), -1
   if picking then
     dropOff = math.max(0, math.min(#lists - DROP_ROWS, dropOff + n))
     renderDrop(); redraw()
     return
   end
-  glideTo(target + n)
+  if vel * n < 0 then vel = 0 end                 -- the other way: stop first
+  vel = math.max(-40, math.min(40, vel + n / FRICTION))
+  target = pos
+  if not sliding then sliding, last = true, os.clock() end
+  SKIN:Bang('!CommandMeasure', 'Anim', 'Stop 1')
+  SKIN:Bang('!CommandMeasure', 'Anim', 'Execute 1')
 end
 
 -- a strike line still crossing a ticked title
@@ -341,12 +372,22 @@ function Frame()
   local strike = striking()
   if not sliding and not strike then SKIN:Bang('!CommandMeasure', 'Anim', 'Stop 1'); render(); redraw(); return end
   if sliding then
-    local t = math.min(1, (os.clock() - start) / DURATION)
-    pos = from + (target - from) * easeOut(t)
-    if t == 1 then pos = target; sliding = false end
+    local now = os.clock(); local dt = math.min(now - last, 0.05); last = now   -- by real time: a slow frame doesn't slow it
+    if vel ~= 0 then   -- coasting after the wheel, anywhere (no row to stop on)
+      local d = math.exp(-dt / FRICTION)
+      pos = math.max(0, math.min(maxPos(), pos + vel * FRICTION * (1 - d))); vel = vel * d
+      if math.abs(vel) < 0.3 or pos == 0 or pos == maxPos() then vel = 0; sliding = false end
+      target = pos
+    else               -- easing to a set row
+      pos = target + (pos - target) * math.exp(-dt / TAU)
+      if math.abs(target - pos) < 0.004 then pos = target; sliding = false end
+    end
   end
   render()
-  redraw()
+  hoverUnder()
+  if sliding or strike then   -- while it moves only the rows and scrollbar change (Group=Rows): about half the work
+    SKIN:Bang('!UpdateMeterGroup', 'Rows'); SKIN:Bang('!Redraw')
+  else redraw() end
 end
 
 -- The list pill: open or close the dropdown (opened scrolled so the shown list is in view).
