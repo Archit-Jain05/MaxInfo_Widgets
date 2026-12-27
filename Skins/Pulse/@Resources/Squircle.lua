@@ -15,6 +15,9 @@ local CORNER = {
 function Initialize()
   local w, r = SELF:GetNumberOption('Width'), SELF:GetNumberOption('Radius')
   local h = SELF:GetNumberOption('Height', w)
+  -- whole pixels: the window is cut to whole pixels too (SkinWidth/Height drop the fraction), so on a fractional
+  -- size the right and bottom lines fell between pixels or outside the window
+  w, h = math.floor(w), math.floor(h)
   local lo, right, bottom = 0.5, w - 0.5, h - 0.5   -- half-pixel inset keeps the 1 px border crisp
 
   -- corners clockwise: corner point, direction along the incoming edge (u), outgoing edge (v)
